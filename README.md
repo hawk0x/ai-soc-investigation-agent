@@ -117,9 +117,11 @@ The sections below cover setup, architecture, controls and verification in detai
 
 ## Start on Windows with Docker Desktop
 
-Prerequisites: Docker Desktop and native [Ollama for Windows](https://ollama.com/download). Start Ollama before initializing; the agent reaches it at `http://host.docker.internal:11434`.
+Prerequisites: Git, PowerShell 7 (`pwsh`), Docker Desktop and native [Ollama for Windows](https://ollama.com/download). Start Ollama before initializing; the agent reaches it at `http://host.docker.internal:11434`.
 
 ```powershell
+git clone https://github.com/NithishRamamourthy/ai-soc-investigation-agent
+cd ai-soc-investigation-agent
 pwsh -File scripts/setup.ps1
 pwsh -File scripts/initialize.ps1
 ```
