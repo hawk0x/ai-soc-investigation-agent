@@ -1,6 +1,6 @@
 # AI SOC Investigation Agent
 
-[![tests](https://github.com/NithishRamamourthy/ai-soc-investigation-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/NithishRamamourthy/ai-soc-investigation-agent/actions/workflows/tests.yml)
+[![tests](https://github.com/hawk0x/ai-soc-investigation-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/hawk0x/ai-soc-investigation-agent/actions/workflows/tests.yml)
 
 **Human-approved, evidence-grounded alert triage with a local LLM, Splunk and MCP.**
 
@@ -120,7 +120,7 @@ The sections below cover setup, architecture, controls and verification in detai
 Prerequisites: Git, PowerShell 7 (`pwsh`), Docker Desktop and native [Ollama for Windows](https://ollama.com/download). Start Ollama before initializing; the agent reaches it at `http://host.docker.internal:11434`.
 
 ```powershell
-git clone https://github.com/NithishRamamourthy/ai-soc-investigation-agent
+git clone https://github.com/hawk0x/ai-soc-investigation-agent
 cd ai-soc-investigation-agent
 pwsh -File scripts/setup.ps1
 pwsh -File scripts/initialize.ps1
