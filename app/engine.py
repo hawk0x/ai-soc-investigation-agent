@@ -96,6 +96,15 @@ def decode_tool_result(result):
     return payload
 
 
+def by_relevance(rows, alert):
+    """Logins that worked from the alert's source first, then newest first: a long run of
+    failures must not push the success out of the model's input."""
+    newest = sorted(rows, key=facts.event_time, reverse=True)
+    worked = [r for r in newest if facts.action(r) == 'success' and r.get('src_ip') == alert.get('src_ip')
+              and alert.get('user') in (None, r.get('user'))][:10]
+    return worked + [r for r in newest if r not in worked]
+
+
 def assessment_input(alert, context, rows, limitations, computed=None):
     supplied, sources = [], []
     # Keep whole chunks and events: never truncate an event ID or JSON value.
@@ -106,11 +115,12 @@ def assessment_input(alert, context, rows, limitations, computed=None):
         limitations.append('Some retrieved playbook chunks were omitted from the model input budget.')
     data = {'alert': alert, 'computed_facts': facts.for_prompt(computed or facts.compute(rows)), 'playbooks': sources,
             'evidence': supplied, 'limitations': limitations}
-    for row in rows[:60]:
+    for row in by_relevance(rows, alert)[:60]:
         supplied.append(row)
         if len(encode(data).encode('utf-8')) > MAX_PROMPT_BYTES - 1500:
             supplied.pop()
             break
+    supplied.sort(key=facts.event_time)
     if len(supplied) != len(rows):
         limitations.append(f'Only {len(supplied)} of {len(rows)} collected events fit the model input budget; full evidence is attached.')
     return encode(data), supplied

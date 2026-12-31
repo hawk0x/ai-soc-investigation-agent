@@ -29,11 +29,15 @@ def search(query: str, start: int, end: int):
     return rows
 
 
+# The alert window ends at the detection, so keep the newest 200 rows: the oldest 200 of a
+# large attack would leave out the success that raised the alert.
+NEWEST_200 = '| dedup event_id keepempty=true | sort 0 - _time | head 200 | sort 0 _time '
+
+
 def login_events(user: str, start: int, end: int):
     user = identity(user)
     query = ('search index=security sourcetype=siem:auth user="' + user.replace('\\', '\\\\') + '" '
-             '| dedup event_id keepempty=true | sort 0 _time | head 200 '
-             '| table _time event_id user src_ip action host synthetic')
+             + NEWEST_200 + '| table _time event_id user src_ip action host synthetic')
     return search(query, start, end)
 
 
@@ -41,8 +45,7 @@ def ip_events(src_ip: str, start: int, end: int):
     import ipaddress
     src_ip = str(ipaddress.ip_address(src_ip))
     return search('search index=security sourcetype=siem:auth src_ip="' + src_ip + '" '
-                  '| dedup event_id keepempty=true | sort 0 _time | head 200 '
-                  '| table _time event_id user src_ip action host synthetic', start, end)
+                  + NEWEST_200 + '| table _time event_id user src_ip action host synthetic', start, end)
 
 
 def alerts(start: int, end: int):

@@ -162,9 +162,10 @@ Ollama is not a Compose service: it runs natively on Windows and the `agent` con
 ### Controls and scope
 
 - Two skills: `skills/failed-login.json` and `skills/password-spray.json`, each with version, detection, retrieval query, tool allowlist and maximum calls. Skill files are validated on load and cannot add tools or drop the approval requirement.
+- An attack that is still running extends its waiting case instead of opening a new one on every poll. The audit trail records each extension and the exact window that was approved.
 - Approval required before investigation. Approval authorizes read-only collection, never containment.
 - Dedicated Splunk role can search only the `security` index.
-- Fixed SPL templates, input validation, maximum 24-hour window, 200 rows/tool and two tools/run.
+- Fixed SPL templates, input validation, maximum 24-hour window, the newest 200 rows per tool and two tools per run. The model always sees the successful logins first, however many failures came before them.
 - Model output uses a structured schema; every finding must cite existing supplied event IDs. Citation validation checks existence, not whether a claim is logically supported: analyst review remains necessary.
 - Counts of failures, successes and distinct accounts are computed in Python and supplied as facts. Findings that state a different count are removed into `count_checks.rejected_findings`, and a summary that does is flagged, with a note in `limitations`.
 - Logs and playbooks are marked untrusted data. No shell tools or account-change APIs are exposed.

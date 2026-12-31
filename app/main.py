@@ -97,10 +97,37 @@ def readiness():
     return checks
 
 
+def alert_key(payload):
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def extend_pending(alert):
+    """An attack still running moves its detection forward on every poll. Extend the case that
+    is already waiting for approval instead of opening another one for the same source."""
+    payload = alert.model_dump()
+    key = alert_key(payload)
+    with store.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if c.execute('SELECT 1 FROM cases WHERE alert_key=?', (key,)).fetchone():
+            return None
+        for row in c.execute("SELECT id,alert FROM cases WHERE status='pending_approval' ORDER BY created DESC").fetchall():
+            waiting = json.loads(row['alert'])
+            if any(waiting.get(k) != payload[k] for k in ('skill', 'user', 'src_ip')):
+                continue
+            start, end = min(waiting['start'], payload['start']), max(waiting['end'], payload['end'])
+            overlaps = payload['start'] <= waiting['end'] and waiting['start'] <= payload['end']
+            if overlaps and end - start <= 86400:
+                extended = {**payload, 'start': start, 'end': end}
+                c.execute('UPDATE cases SET alert=?,alert_key=? WHERE id=?', (json.dumps(extended), key, row['id']))
+                store.audit(row['id'], 'window_extended', {'alert': extended}, conn=c)
+                return {'id': row['id'], 'status': 'pending_approval'}
+    return None
+
+
 @app.post('/api/cases', dependencies=[Depends(authorized)], status_code=201)
 def create_case(alert: Alert):
     payload = alert.model_dump()
-    key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    key = alert_key(payload)
     case_id = str(uuid.uuid4())
     with store.db() as c:
         inserted = c.execute('INSERT OR IGNORE INTO cases(id,alert_key,status,alert,created) VALUES(?,?,?,?,?)',
@@ -139,7 +166,7 @@ def get_alerts():
 
 @app.post('/api/alerts/collect', dependencies=[Depends(authorized)])
 def collect_alerts():
-    return {'cases': [create_case(Alert(**a)) for a in get_alerts()]}
+    return {'cases': [extend_pending(a) or create_case(a) for a in (Alert(**x) for x in get_alerts())]}
 
 
 @app.get('/api/cases', dependencies=[Depends(authorized)])
@@ -177,13 +204,15 @@ def detail(case_id: str):
 
 @app.post('/api/cases/{case_id}/approve', dependencies=[Depends(authorized)])
 def approve(case_id: str, tasks: BackgroundTasks):
-    row = case(case_id)
+    case(case_id)
     with store.db() as c:
         updated = c.execute("UPDATE cases SET status='running',error=NULL WHERE id=? AND status IN ('pending_approval','failed')", (case_id,))
         if updated.rowcount != 1:
             raise HTTPException(409, 'Case is already approved, completed or rejected')
-        store.audit(case_id, 'approved', {'scope': 'read-only evidence collection and draft report', 'actor': 'local_api_key_holder'}, conn=c)
-    tasks.add_task(engine.investigate, case_id, json.loads(row['alert']))
+        # Read after the status change: collection can extend the window only while a case is pending.
+        alert = json.loads(c.execute('SELECT alert FROM cases WHERE id=?', (case_id,)).fetchone()['alert'])
+        store.audit(case_id, 'approved', {'scope': 'read-only evidence collection and draft report', 'actor': 'local_api_key_holder', 'alert': alert}, conn=c)
+    tasks.add_task(engine.investigate, case_id, alert)
     return {'id': case_id, 'status': 'running'}
 
 
